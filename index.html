@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Scrobble Speed — Last.fm</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:ital,wght@0,300;0,400;1,300&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --red: #d92323;
+    --dark: #0a0a0a;
+    --mid: #141414;
+    --border: #1f1f1f;
+    --text: #e8e8e8;
+    --muted: #555;
+    --accent: #f7142f;
+    --gold: #f5c842;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--dark);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  .noise {
+    position: fixed;
+    inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  header {
+    padding: 2rem 3rem;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    position: relative;
+    z-index: 1;
+  }
+
+  .logo-dot {
+    width: 14px; height: 14px;
+    background: var(--red);
+    border-radius: 50%;
+    box-shadow: 0 0 20px var(--red);
+    animation: pulse 2s infinite;
+    flex-shrink: 0;
+  }
+
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 20px var(--red); }
+    50% { box-shadow: 0 0 40px var(--accent), 0 0 8px var(--red); }
+  }
+
+  h1 {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 2rem;
+    letter-spacing: 0.08em;
+    color: var(--text);
+  }
+
+  h1 span { color: var(--red); }
+
+  .main {
+    max-width: 860px;
+    margin: 0 auto;
+    padding: 3rem 2rem;
+    position: relative;
+    z-index: 1;
+  }
+
+  .tagline {
+    font-size: 0.7rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 2.5rem;
+  }
+
+  .form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr auto;
+    gap: 1rem;
+    margin-bottom: 1rem;
+  }
+
+  /* FIX #10: toggle group uses role="group" + aria-pressed in HTML */
+  .toggle-group {
+    display: flex;
+    height: 100%;
+  }
+
+  .toggle-btn {
+    flex: 1;
+    background: var(--mid);
+    border: 1px solid var(--border);
+    color: var(--muted);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.65rem;
+    letter-spacing: 0.05em;
+    padding: 0.7rem 0.5rem;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+
+  .toggle-btn:not(:last-child) { border-right: none; }
+
+  .toggle-btn.active {
+    background: var(--red);
+    color: #fff;
+    border-color: var(--red);
+  }
+
+  .toggle-btn:not(.active):hover {
+    border-color: var(--muted);
+    color: var(--text);
+  }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+  }
+
+  /* FIX #11: labels now have for= attributes pointing to input ids */
+  label {
+    font-size: 0.6rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+    cursor: pointer;
+  }
+
+  input {
+    background: var(--mid);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-family: 'DM Mono', monospace;
+    font-size: 0.9rem;
+    padding: 0.7rem 1rem;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  input:focus { border-color: var(--red); }
+
+  input::placeholder { color: var(--muted); }
+
+  .btn {
+    background: var(--red);
+    color: #fff;
+    border: none;
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.1rem;
+    letter-spacing: 0.1em;
+    padding: 0.7rem 2rem;
+    cursor: pointer;
+    align-self: flex-end;
+    transition: background 0.15s, transform 0.1s;
+  }
+
+  .btn:hover { background: var(--accent); transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn:disabled { background: var(--muted); cursor: not-allowed; transform: none; }
+
+  .status {
+    font-size: 0.72rem;
+    color: var(--muted);
+    min-height: 1.2em;
+    margin-bottom: 2rem;
+  }
+
+  .status.error { color: var(--accent); }
+
+  .progress-bar {
+    height: 2px;
+    background: var(--border);
+    margin-bottom: 0.4rem;
+    overflow: hidden;
+    display: none;
+  }
+
+  .progress-bar.active { display: block; }
+
+  .progress-fill {
+    height: 100%;
+    background: var(--red);
+    width: 0%;
+    transition: width 0.3s;
+    box-shadow: 0 0 8px var(--red);
+  }
+
+  .results-header {
+    display: grid;
+    grid-template-columns: 2rem 2.5rem 1fr 8rem 8rem;
+    gap: 1rem;
+    padding: 0.5rem 0;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 0.5rem;
+  }
+
+  .results-header span {
+    font-size: 0.58rem;
+    letter-spacing: 0.2em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+
+  .results-header span:last-child,
+  .results-header span:nth-child(4),
+  .results-header span:nth-child(3) { text-align: right; }
+
+  .track-row {
+    display: grid;
+    grid-template-columns: 2rem 2.5rem 1fr 8rem 8rem;
+    gap: 1rem;
+    padding: 0.9rem 0;
+    border-bottom: 1px solid var(--border);
+    align-items: center;
+    animation: slideIn 0.3s ease forwards;
+    opacity: 0;
+  }
+
+  @keyframes slideIn {
+    from { opacity: 0; transform: translateX(-10px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+
+  .rank {
+    font-family: 'Bebas Neue', sans-serif;
+    font-size: 1.2rem;
+    color: var(--muted);
+  }
+
+  .rank.gold { color: var(--gold); }
+  .rank.silver { color: #aaa; }
+  .rank.bronze { color: #cd7f32; }
+
+  .track-info { overflow: hidden; }
+
+  .album-art {
+    width: 2.5rem;
+    height: 2.5rem;
+    object-fit: cover;
+    background: var(--mid);
+    display: block;
+    flex-shrink: 0;
+  }
+
+  .album-art-placeholder {
+    width: 2.5rem;
+    height: 2.5rem;
+    background: var(--mid);
+    border: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .track-name {
+    font-size: 0.85rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    color: var(--text);
+  }
+
+  .artist-name {
+    font-size: 0.65rem;
+    color: var(--muted);
+    margin-top: 0.2rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .stat {
+    text-align: right;
+    font-size: 0.78rem;
+  }
+
+  .stat.speed {
+    color: var(--red);
+    font-size: 0.85rem;
+    font-style: italic;
+  }
+
+  .scrobble-count { color: var(--text); }
+  .days-stat { color: var(--muted); font-size: 0.7rem; }
+
+  .speed-bar {
+    height: 2px;
+    background: var(--border);
+    margin-top: 0.3rem;
+    border-radius: 1px;
+    overflow: hidden;
+  }
+
+  .speed-bar-fill {
+    height: 100%;
+    background: var(--red);
+    border-radius: 1px;
+  }
+
+  .empty {
+    text-align: center;
+    padding: 4rem 2rem;
+    color: var(--muted);
+    font-size: 0.75rem;
+    letter-spacing: 0.1em;
+  }
+
+  .info-note {
+    font-size: 0.62rem;
+    color: var(--muted);
+    margin-top: 1.5rem;
+    line-height: 1.7;
+    border-left: 2px solid var(--border);
+    padding-left: 1rem;
+  }
+
+  @media (max-width: 600px) {
+    .form-row { grid-template-columns: 1fr 1fr; }
+    .btn { grid-column: span 2; }
+    .results-header,
+    .track-row { grid-template-columns: 2rem 2.5rem 1fr 6rem; }
+    .results-header span:nth-child(5),
+    .track-row .days-col { display: none; }
+  }
+</style>
+</head>
+<body>
+<div class="noise" aria-hidden="true"></div>
+
+<header>
+  <div class="logo-dot" aria-hidden="true"></div>
+  <h1>Scrobble <span>Speed</span></h1>
+</header>
+
+<div class="main">
+  <div class="form-row">
+    <div class="field">
+      <!-- FIX #11: label for= linked to input id -->
+      <label for="username">Last.fm Username</label>
+      <input type="text" id="username" placeholder="your_username" autocomplete="off" spellcheck="false" />
+    </div>
+    <div class="field">
+      <label for="threshold">Scrobble Threshold</label>
+      <input type="number" id="threshold" placeholder="e.g. 10" value="10" min="2" max="500" />
+    </div>
+    <div class="field">
+      <!-- FIX #10: ARIA role + aria-pressed on toggle buttons -->
+      <label id="modeLabel">Speed Measured By</label>
+      <div class="toggle-group" role="group" aria-labelledby="modeLabel">
+        <button class="toggle-btn active" id="modeTime" aria-pressed="true" onclick="setMode('time')">Time</button>
+        <button class="toggle-btn" id="modeCount" aria-pressed="false" onclick="setMode('count')">Scrobbles</button>
+        <button class="toggle-btn" id="modeEarly" aria-pressed="false" onclick="setMode('early')">Library #</button>
+      </div>
+    </div>
+    <button class="btn" id="searchBtn" onclick="run()">Analyse</button>
+  </div>
+
+  <div class="progress-bar" id="progressBar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+    <div class="progress-fill" id="progressFill"></div>
+  </div>
+
+  <div class="status" id="status" aria-live="polite">Enter your username to find your fastest-scrobbled tracks.</div>
+
+  <div id="results"></div>
+
+  <div class="info-note">
+    This tool fetches your full scrobble history and identifies tracks that reached the threshold the fastest.
+  </div>
+</div>
+
+<script>
+const API_KEY = '06fa98787a4988374c72f74c11ba73f0';
+const BASE = 'https://ws.audioscrobbler.com/2.0/';
+
+// FIX #19: retry helper with exponential backoff
+async function fetchWithRetry(url, signal, maxRetries = 3) {
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const resp = await fetch(url, { signal });
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      return resp;
+    } catch (e) {
+      if (e.name === 'AbortError') throw e;
+      if (attempt === maxRetries) throw e;
+      await new Promise(r => setTimeout(r, 500 * Math.pow(2, attempt)));
+    }
+  }
+}
+
+let abortController = null;
+let speedMode = 'time'; // 'time', 'count', or 'early'
+let cachedUsername = null;
+let cachedScrobbles = null;
+
+// FIX #10: update aria-pressed on toggle buttons
+function setMode(mode) {
+  speedMode = mode;
+  ['time', 'count', 'early'].forEach(m => {
+    const btn = document.getElementById('mode' + m.charAt(0).toUpperCase() + m.slice(1));
+    btn.classList.toggle('active', m === mode);
+    btn.setAttribute('aria-pressed', m === mode ? 'true' : 'false');
+  });
+  if (cachedScrobbles) analyse();
+}
+
+function setStatus(msg, isError = false) {
+  const el = document.getElementById('status');
+  el.textContent = msg;
+  el.className = 'status' + (isError ? ' error' : '');
+}
+
+function setProgress(pct) {
+  const bar = document.getElementById('progressBar');
+  const fill = document.getElementById('progressFill');
+  if (pct === null) {
+    bar.classList.remove('active');
+    bar.setAttribute('aria-valuenow', '0');
+    fill.style.width = '0%';
+  } else {
+    bar.classList.add('active');
+    bar.setAttribute('aria-valuenow', String(Math.round(pct)));
+    fill.style.width = pct + '%';
+  }
+}
+
+// FIX #1: signal is now passed to fetch
+// FIX #19: uses fetchWithRetry
+async function fetchPage(user, page, signal) {
+  const url = `${BASE}?method=user.getrecenttracks&user=${encodeURIComponent(user)}&api_key=${API_KEY}&format=json&limit=200&page=${page}`;
+  const resp = await fetchWithRetry(url, signal);
+  const data = await resp.json();
+  if (data.error) throw new Error(data.message || 'Last.fm API error');
+  return data.recenttracks;
+}
+
+// FIX #18: addTracks hoisted out of run() as a standalone helper
+function extractTracks(pageData, out) {
+  const tracks = pageData.track;
+  if (!Array.isArray(tracks)) return;
+  tracks.forEach(t => {
+    if (t['@attr'] && t['@attr'].nowplaying) return;
+    if (!t.date) return;
+    // FIX #8: validate image URL is https to prevent javascript: injection
+    const rawImg = (t.image?.find(i => i.size === 'medium') || t.image?.[1] || t.image?.[0] || {})['#text'] || '';
+    const safeImg = rawImg.startsWith('https://') ? rawImg : '';
+    out.push({
+      name: t.name,
+      artist: t.artist['#text'],
+      ts: parseInt(t.date.uts),
+      image: safeImg
+    });
+  });
+}
+
+async function run() {
+  const username = document.getElementById('username').value.trim();
+  const threshold = parseInt(document.getElementById('threshold').value) || 10;
+
+  if (!username) { setStatus('Please enter a username.', true); return; }
+  if (threshold < 2) { setStatus('Threshold must be at least 2.', true); return; }
+
+  if (cachedScrobbles && cachedUsername === username) {
+    analyse();
+    return;
+  }
+
+  if (abortController) abortController.abort();
+  abortController = new AbortController();
+  const signal = abortController.signal;
+
+  document.getElementById('searchBtn').disabled = true;
+  document.getElementById('results').innerHTML = '';
+  setProgress(5);
+  setStatus('Fetching your scrobble history…');
+
+  try {
+    const first = await fetchPage(username, 1, signal);
+    const totalPages = parseInt(first['@attr'].totalPages);
+    const totalTracks = parseInt(first['@attr'].total);
+
+    if (totalTracks === 0) {
+      setStatus('No scrobbles found for this user.', true);
+      setProgress(null);
+      return;
+    }
+
+    setStatus(`Loading ${totalTracks.toLocaleString()} scrobbles across ${totalPages} pages… (this may take a while for large libraries)`);
+
+    const allScrobbles = [];
+    extractTracks(first, allScrobbles);
+
+    // FIX #7: parallel fetching in batches of 8
+    const BATCH = 8;
+    let completed = 1; // page 1 already done
+
+    for (let p = 2; p <= totalPages; p += BATCH) {
+      if (signal.aborted) return;
+
+      const batch = [];
+      for (let b = p; b < p + BATCH && b <= totalPages; b++) {
+        batch.push(fetchPage(username, b, signal));
+      }
+
+      const pages = await Promise.all(batch);
+      for (const pg of pages) {
+        extractTracks(pg, allScrobbles);
+        completed++;
+      }
+
+      setProgress(5 + Math.round((completed / totalPages) * 75));
+      setStatus(`Loaded ${completed} / ${totalPages} pages…`);
+    }
+
+    // Sort chronologically and assign global rank
+    allScrobbles.sort((a, b) => a.ts - b.ts);
+    allScrobbles.forEach((s, i) => { s.globalRank = i + 1; });
+
+    cachedUsername = username;
+    cachedScrobbles = allScrobbles;
+
+    analyse();
+
+  } catch (e) {
+    if (e.name !== 'AbortError') {
+      setStatus('Error: ' + e.message, true);
+    }
+  } finally {
+    setProgress(null);
+    document.getElementById('searchBtn').disabled = false;
+  }
+}
+
+// FIX #15: threshold passed as parameter instead of read from DOM inside analyse
+function analyse() {
+  const threshold = parseInt(document.getElementById('threshold').value) || 10;
+  analyseWith(threshold, cachedScrobbles);
+}
+
+function analyseWith(threshold, scrobbles) {
+  setStatus('Analysing…');
+
+  setTimeout(() => {
+    // FIX #16: use Map instead of plain object for trackMap
+    const trackMap = new Map();
+    scrobbles.forEach(s => {
+      const key = `${s.artist}|||${s.name}`;
+      if (!trackMap.has(key)) trackMap.set(key, { name: s.name, artist: s.artist, plays: [] });
+      trackMap.get(key).plays.push(s);
+    });
+
+    const results = [];
+    const totalScrobbles = scrobbles.length;
+    trackMap.forEach(t => {
+      if (t.plays.length < threshold) return;
+
+      const firstPlay = t.plays[0].ts;
+      const thresholdPlay = t.plays[threshold - 1].ts;
+
+      // FIX #4: guard against zero/negative daysTaken (duplicate/bulk-import timestamps)
+      const rawDays = (thresholdPlay - firstPlay) / 86400;
+      const daysTaken = Math.max(0, rawDays);
+
+      const globalRankAtThreshold = t.plays[threshold - 1].globalRank - t.plays[0].globalRank;
+      // earlyScore: what fraction of total listening history had elapsed when the Nth scrobble landed
+      // lower = discovered/obsessed earlier. Stored as a ratio 0–1.
+      const earlyScore = t.plays[threshold - 1].globalRank / totalScrobbles;
+      const totalPlays = t.plays.length;
+
+      // FIX #6: find first non-empty image across all plays, not just the first play
+      const image = t.plays.map(p => p.image).find(img => img) || '';
+
+      results.push({ name: t.name, artist: t.artist, daysTaken, globalRankAtThreshold, earlyScore,
+        globalRankAtNth: t.plays[threshold - 1].globalRank,
+        firstPlay, thresholdPlay, totalPlays, image, totalScrobbles });
+    });
+
+    if (results.length === 0) {
+      setStatus(`No tracks found with ${threshold}+ scrobbles in ${scrobbles.length.toLocaleString()} scrobbles. Try a lower threshold.`, true);
+      return;
+    }
+
+    if (speedMode === 'time') {
+      results.sort((a, b) => a.daysTaken - b.daysTaken);
+    } else if (speedMode === 'count') {
+      results.sort((a, b) => a.globalRankAtThreshold - b.globalRankAtThreshold);
+    } else {
+      results.sort((a, b) => a.earlyScore - b.earlyScore);
+    }
+    const top = results.slice(0, 50);
+
+    setStatus(`${scrobbles.length.toLocaleString()} scrobbles cached. ${results.length} tracks with ${threshold}+ scrobbles.`);
+    renderResults(top, threshold);
+  }, 0);
+}
+
+// FIX #5: formatDays — corrected boundary so values just above 1/24 don't return "1 hrs"
+// Use Math.ceil for hours to avoid showing "0 hrs", and fix the <1hr threshold logic
+function formatDays(d) {
+  if (d === 0) return 'same moment';
+  const hours = d * 24;
+  if (hours < 1) {
+    const mins = Math.round(hours * 60);
+    return mins <= 1 ? '1 min' : mins + ' mins';
+  }
+  if (hours < 24) {
+    const h = Math.round(hours);
+    return h === 1 ? '1 hr' : h + ' hrs';
+  }
+  if (d < 2) return '1 day';
+  return Math.round(d) + ' days';
+}
+
+function formatRank(n) {
+  if (n >= 1000) return (n / 1000).toFixed(1) + 'k';
+  return n.toLocaleString();
+}
+
+function renderResults(tracks, threshold) {
+  const isTime = speedMode === 'time';
+  const isEarly = speedMode === 'early';
+
+  let maxVal;
+  if (isTime) {
+    maxVal = tracks[tracks.length - 1]?.daysTaken || 1;
+  } else if (isEarly) {
+    maxVal = tracks[tracks.length - 1]?.earlyScore || 1;
+  } else {
+    maxVal = tracks[tracks.length - 1]?.globalRankAtThreshold || 1;
+  }
+
+  const nth = threshold + (threshold === 1 ? 'st' : threshold === 2 ? 'nd' : threshold === 3 ? 'rd' : 'th');
+  const speedLabel = isTime ? 'Time to Hit' : isEarly ? `${nth} at` : 'Scrobbles Between';
+
+  const rows = tracks.map((t, i) => {
+    const rankClass = i === 0 ? 'gold' : i === 1 ? 'silver' : i === 2 ? 'bronze' : '';
+    let val, speedDisplay;
+    if (isTime) {
+      val = t.daysTaken;
+      speedDisplay = formatDays(t.daysTaken);
+    } else if (isEarly) {
+      val = t.earlyScore;
+      // Show the user's total scrobble count when the Nth scrobble of this track landed
+      speedDisplay = formatRank(t.globalRankAtNth);
+    } else {
+      val = t.globalRankAtThreshold;
+      speedDisplay = formatRank(t.globalRankAtThreshold);
+    }
+    const pct = maxVal > 0 ? Math.max(4, Math.round((1 - val / maxVal) * 100)) : 100;
+    const fmt = { day: 'numeric', month: 'short', year: 'numeric' };
+    const firstDate = new Date(t.firstPlay * 1000).toLocaleDateString('en-GB', fmt);
+    const threshDate = new Date(t.thresholdPlay * 1000).toLocaleDateString('en-GB', fmt);
+    const period = firstDate === threshDate ? firstDate : `${firstDate} – ${threshDate}`;
+
+    // FIX #8: image URL already sanitized at parse time; esc() used for all string interpolation
+    const artEl = t.image
+      ? `<img class="album-art" src="${esc(t.image)}" alt="${esc(t.name)} album art" loading="lazy">`
+      : `<div class="album-art-placeholder" aria-hidden="true"></div>`;
+
+    return `
+      <div class="track-row" style="animation-delay: ${i * 0.03}s">
+        <div class="rank ${rankClass}" aria-label="Rank ${i + 1}">${i + 1}</div>
+        ${artEl}
+        <div class="track-info">
+          <div class="track-name">${esc(t.name)}</div>
+          <div class="artist-name">${esc(t.artist)}</div>
+          <div class="speed-bar" aria-hidden="true"><div class="speed-bar-fill" style="width:${pct}%"></div></div>
+        </div>
+        <div class="stat speed">${speedDisplay}</div>
+        <div class="stat days-stat days-col">${period}</div>
+      </div>`;
+  }).join('');
+
+  document.getElementById('results').innerHTML = `
+    <div class="results-header" aria-hidden="true">
+      <span>#</span>
+      <span></span>
+      <span>Track</span>
+      <span style="text-align:right">${esc(speedLabel)}</span>
+      <span class="days-col" style="text-align:right">Period</span>
+    </div>
+    ${rows}
+  `;
+}
+
+// FIX #8: esc() used for all untrusted string interpolation
+function esc(str) {
+  if (!str) return '';
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+document.getElementById('username').addEventListener('keydown', e => {
+  if (e.key === 'Enter') run();
+});
+document.getElementById('threshold').addEventListener('keydown', e => {
+  if (e.key === 'Enter') run();
+});
+document.getElementById('threshold').addEventListener('change', () => {
+  if (cachedScrobbles) analyse();
+});
+</script>
+</body>
+</html>
